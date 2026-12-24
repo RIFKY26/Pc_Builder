@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root { color-scheme: dark; --background:#0b1020; --panel:#11182a; --muted:#8b96ac; --line:rgba(148,163,184,.14); }
+* { box-sizing:border-box; }
+body { margin:0; background:radial-gradient(ellipse at 80% -10%,rgba(89,91,224,.19),transparent 35%),var(--background); color:#eef2ff; font-family:Arial,Helvetica,sans-serif; }
+button,input,select { font:inherit; }
+::selection { background:#6967f4;color:white; }
+.light { background:#f3f5fb !important; color:#10172a !important; }
+.light [class*="bg-[#11182a]"] { background:#fff !important; }
+.light [class*="bg-[#0b1020]"] { background:#f8f9fd !important; }
+.light [class*="bg-white"] { background:rgba(30,41,59,.045) !important; }
+.light [class*="text-slate-"] { color:#687389 !important; }
+.light [class*="border-white"] { border-color:rgba(30,41,59,.12) !important; }
+.light [class*="text-white"] { color:#fff !important; }
+.light [class*="text-indigo-200"], .light [class*="text-indigo-300"] { color:#5149c9 !important; }
+.light [class*="text-emerald-300"] { color:#07845b !important; }
+.light [class*="bg-indigo-500/[.08]"] { background:rgba(99,102,241,.09) !important; }

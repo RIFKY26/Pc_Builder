@@ -1,0 +1,15 @@
+# dependencies and build output
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# local environment secrets
+.env*
+!.env.example
+
+# local tooling
+*.log
+.DS_Store
+Thumbs.db

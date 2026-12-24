@@ -33,7 +33,7 @@ export async function POST(request: Request) {
           },
         ],
         temperature: 0.65,
-        max_tokens: 450,
+        max_tokens: 1200,
       }),
       signal: AbortSignal.timeout(15000),
     });

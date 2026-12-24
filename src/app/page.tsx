@@ -5,39 +5,54 @@ import type { Build, Tier } from "@/data/pc-components";
 import { compatibility, recommendBuild, totalPrice, type CompatibilityCheck } from "@/lib/builder";
 import { getShopeeLinks, type ShopeeLink } from "@/lib/marketplace";
 
-const idr = (value: number) => new Intl.NumberFormat("id-ID", { style:"currency",currency:"IDR",maximumFractionDigits:0 }).format(value);
+const idrFormat = new Intl.NumberFormat("id-ID", { style:"currency",currency:"IDR",maximumFractionDigits:0 });
+const idr = (value: number) => idrFormat.format(value);
 const slots = ["cpu","gpu","motherboard","ram","storage","psu","casing"] as const;
 const labels = { cpu:"Processor",gpu:"Kartu grafis",motherboard:"Motherboard",ram:"Memori",storage:"Penyimpanan",psu:"Power supply",casing:"Casing" };
 const descriptions = { cpu:"Otak utama sistem",gpu:"Performa grafis",motherboard:"Fondasi komponen",ram:"Memori multitasking",storage:"Ruang untuk file",psu:"Pasokan daya",casing:"Ruang dan airflow" };
 const uses: {label:string;key:Tier;icon:string}[] = [{label:"Gaming",key:"mid",icon:"◈"},{label:"Editing",key:"high",icon:"◫"},{label:"Coding",key:"mid",icon:"⌘"},{label:"Office",key:"low",icon:"▤"}];
 
-export default function Home() {
+// State input disimpan di sini agar mengetik budget hanya me-render ulang form, bukan seluruh halaman.
+function PreferenceForm({onSubmit}:{onSubmit:(budget:number,use:string)=>void}) {
   const [budgetText,setBudgetText] = useState("15000000");
   const [use,setUse] = useState("Gaming");
-  const [build,setBuild] = useState<Build|null>(null);
+  return <>
+        <label className="mb-2 block text-sm font-medium text-slate-300" htmlFor="budget">Budget maksimal</label><div className="flex items-center rounded-xl border border-white/10 bg-[#0b1020] px-4 focus-within:border-indigo-400/70"><span className="text-sm text-slate-500">Rp</span><input id="budget" inputMode="numeric" value={budgetText} onChange={event=>setBudgetText(event.target.value.replace(/[^0-9]/g,""))} className="w-full bg-transparent px-3 py-3.5 text-lg font-semibold outline-none"/><span className="text-xs text-slate-500">IDR</span></div><p className="mt-2 text-xs text-slate-500">Ketik angka tanpa titik atau koma</p>
+        <p className="mb-3 mt-6 text-sm font-medium text-slate-300">PC ini akan dipakai untuk</p><div className="grid grid-cols-2 gap-2">{uses.map(item=><button key={item.label} onClick={()=>setUse(item.label)} className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 text-left text-sm transition ${use===item.label?"border-indigo-400/50 bg-indigo-500/10 text-white":"border-white/[.08] bg-white/[.025] text-slate-400 hover:border-white/20"}`}><span className="text-indigo-300">{item.icon}</span><span className="font-medium">{item.label}</span>{use===item.label&&<span className="ml-auto text-indigo-300">✓</span>}</button>)}</div>
+        <button onClick={()=>onSubmit(Number(budgetText) || 0,use)} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 transition hover:bg-indigo-400">✦ <span>Temukan rakitan</span><span className="ml-auto">→</span></button><p className="mt-3 text-center text-xs text-slate-500">Pencarian dan validasi berjalan langsung di browser</p>
+  </>;
+}
+
+export default function Home() {
+  // Budget dan kebutuhan yang dipakai saat tombol diklik, disimpan bersama hasilnya.
+  const [result,setResult] = useState<{build:Build;budget:number;use:string}|null>(null);
   const [message,setMessage] = useState("");
   const [insight,setInsight] = useState("");
   const [loading,setLoading] = useState(false);
   const [theme,setTheme] = useState<"dark"|"light">("dark");
-  const [shopeeLinks,setShopeeLinks] = useState<ShopeeLink[]>([]);
-  const budget = Number(budgetText) || 0;
-  const tier = uses.find(item=>item.label===use)?.key || "mid";
+  const [linkResult,setLinkResult] = useState<{build:Build;links:ShopeeLink[]}|null>(null);
+  const build = result?.build ?? null;
+  const budget = result?.budget ?? 0;
+  // Tautan hanya dipakai jika memang milik rakitan yang sedang tampil.
+  const shopeeLinks = linkResult && linkResult.build===build ? linkResult.links : [];
   const checks: CompatibilityCheck[] = useMemo(()=>build?compatibility(build):[],[build]);
   useEffect(() => {
     let active = true;
-    if (!build) { setShopeeLinks([]); return () => { active = false; }; }
-    void getShopeeLinks(slots.map((slot) => build[slot])).then((links) => { if (active) setShopeeLinks(links); });
+    if (!build) return;
+    void getShopeeLinks(slots.map((slot) => build[slot])).then((links) => { if (active) setLinkResult({build,links}); });
     return () => { active = false; };
   }, [build]);
-  const createBuild = () => {
+  const createBuild = (budget:number,use:string) => {
     setInsight(""); setMessage("");
-    if (budget < 1000000) { setBuild(null); setMessage("Masukkan budget minimal Rp1.000.000 untuk mulai merakit."); return; }
-    const result = recommendBuild(budget,tier);
-    setBuild(result);
-    if (!result) setMessage("Belum ada kombinasi komponen yang sesuai. Coba tambah budget atau pilih kebutuhan Office.");
+    if (budget < 1000000) { setResult(null); setMessage("Masukkan budget minimal Rp1.000.000 untuk mulai merakit."); return; }
+    const tier = uses.find(item=>item.label===use)?.key || "mid";
+    const found = recommendBuild(budget,tier);
+    setResult(found ? {build:found,budget,use} : null);
+    if (!found) setMessage("Belum ada kombinasi komponen yang sesuai. Coba tambah budget atau pilih kebutuhan Office.");
   };
   async function askAi() {
-    if (!build) return;
+    if (!result) return;
+    const {build,budget,use} = result;
     setLoading(true); setInsight("");
     try {
       const response=await fetch("/api/recommend",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({budget,use,total:totalPrice(build),components:Object.fromEntries(slots.map(slot=>[slot,{name:build[slot].name,price:build[slot].price}]))})});
@@ -54,9 +69,7 @@ export default function Home() {
     <section className="grid gap-5 lg:grid-cols-[.88fr_1.12fr]">
       <div className="rounded-2xl border border-white/10 bg-[#11182a]/90 p-5 shadow-2xl shadow-black/20 sm:p-6">
         <div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-indigo-300">01 / Preferensi</p><h2 className="mt-2 text-xl font-semibold">Mulai dari kebutuhanmu</h2></div><span className="text-xl text-slate-500">⌁</span></div>
-        <label className="mb-2 block text-sm font-medium text-slate-300" htmlFor="budget">Budget maksimal</label><div className="flex items-center rounded-xl border border-white/10 bg-[#0b1020] px-4 focus-within:border-indigo-400/70"><span className="text-sm text-slate-500">Rp</span><input id="budget" inputMode="numeric" value={budgetText} onChange={event=>setBudgetText(event.target.value.replace(/[^0-9]/g,""))} className="w-full bg-transparent px-3 py-3.5 text-lg font-semibold outline-none"/><span className="text-xs text-slate-500">IDR</span></div><p className="mt-2 text-xs text-slate-500">Ketik angka tanpa titik atau koma</p>
-        <p className="mb-3 mt-6 text-sm font-medium text-slate-300">PC ini akan dipakai untuk</p><div className="grid grid-cols-2 gap-2">{uses.map(item=><button key={item.label} onClick={()=>setUse(item.label)} className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 text-left text-sm transition ${use===item.label?"border-indigo-400/50 bg-indigo-500/10 text-white":"border-white/[.08] bg-white/[.025] text-slate-400 hover:border-white/20"}`}><span className="text-indigo-300">{item.icon}</span><span className="font-medium">{item.label}</span>{use===item.label&&<span className="ml-auto text-indigo-300">✓</span>}</button>)}</div>
-        <button onClick={createBuild} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 transition hover:bg-indigo-400">✦ <span>Temukan rakitan</span><span className="ml-auto">→</span></button><p className="mt-3 text-center text-xs text-slate-500">Pencarian dan validasi berjalan langsung di browser</p>
+        <PreferenceForm onSubmit={createBuild}/>
       </div>
       <div className="rounded-2xl border border-white/10 bg-[#11182a]/90 p-5 shadow-2xl shadow-black/20 sm:p-6">
         <div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-indigo-300">02 / Rekomendasi</p><h2 className="mt-2 text-xl font-semibold">Komponen pilihan</h2></div>{build&&<span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-xs text-emerald-300">● Kompatibel</span>}</div>
